@@ -1592,6 +1592,48 @@ header{background:var(--side);border-color:var(--line);backdrop-filter:none}
     </details>
   </section>
 
+  <!-- SCREENER -->
+  <section id="v-screener" class="hide">
+    <div class="panel" id="scAlerts"></div>
+    <div class="panel">
+      <div style="display:flex;align-items:center;gap:10px">
+        <h2 style="margin:0;flex:1">Golden zone · 0.618–0.66</h2>
+        <button id="scReload" title="Load fresh data">↻</button>
+      </div>
+      <div id="scGzNote" class="mut" style="font-size:12.5px;margin:6px 0 10px"></div>
+      <div class="scroll">
+        <table id="scGz" class="karten">
+          <thead><tr><th>Market</th><th>TF</th><th>Setup</th><th>Trend 4H</th><th>Leg</th><th>Zone</th><th>Price</th><th>Distance</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Market phase · top 20 by volume</h2>
+      <div id="scPhNote" class="mut" style="font-size:12.5px;margin:6px 0 10px"></div>
+      <div class="scroll">
+        <table id="scPh" class="karten">
+          <thead><tr><th>Market</th><th>Phase 1D</th><th>ADX</th><th>4H cloud</th><th>Structure 1D</th><th>Structure 4H</th><th>7D</th><th>30D</th><th>Funding / h</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <details class="panel">
+      <summary style="cursor:pointer;font-family:var(--serif);font-size:17px;font-weight:600">How the screener works</summary>
+      <div class="mut" style="font-size:13.5px;line-height:1.65;margin-top:10px">
+        <p><b>Swings.</b> A swing high or low needs 3 candles on each side, so it is confirmed 3 candles late. The leg runs from the low before the
+        last high to that high (or the mirror for a down leg). Everything after the high is internal until the high breaks.</p>
+        <p><b>Leg size.</b> Only legs of at least 3 ATR(14) count, so small zigzags are ignored.</p>
+        <p><b>Golden zone.</b> 0.618 to 0.66 of the leg. A new high or low replaces the leg; a break of the leg's start makes it invalid.</p>
+        <p><b>Trend 4H.</b> Price above both the 200 EMA and 200 SMA on 4H is an uptrend, below both a downtrend, in between unclear.
+        A pullback in the trend's direction is marked “with trend”.</p>
+        <p><b>Phase.</b> ADX(14) on the daily chart: 25 or more is a trend, below 20 a range, in between a transition.
+        Structure is the side of the last close beyond a 3-candle swing.</p>
+        <p><b>Alerts.</b> The alert server checks every 5 minutes and sends each leg only once. Data only, not signals.</p>
+      </div>
+    </details>
+  </section>
+
   <!-- VAULTS -->
   <section id="v-vaults" class="hide">
     <div class="kpis" id="vaultKpis"></div>
@@ -1732,7 +1774,7 @@ header{background:var(--side);border-color:var(--line);backdrop-filter:none}
   </section>
 
   <div class="foot">
-    <span class="build">Fassung 12.10.2026, 20:32</span><br>
+    <span class="build">Fassung 01.01.2027, 13:15</span><br>
     Daten live von der öffentlichen Hyperliquid-API · keine Anmeldung, kein API-Key, keine Server<br>
     Nur Lesezugriff – dieses Journal kann nichts traden und braucht keine privaten Schlüssel.
   </div>
@@ -3889,7 +3931,7 @@ function setLang(l){
   location.reload();
 }
 
-const BUILD = '12.10.2026, 20:32';
+const BUILD = '01.01.2027, 13:15';
 const API = 'https://api.hyperliquid.xyz/info';
 
 /* Fehler nicht mehr stillschweigend verschlucken */
@@ -3903,7 +3945,7 @@ const API = 'https://api.hyperliquid.xyz/info';
     if(!bar || !msg) return;
     msg.textContent = String(what || 'Unbekannter Fehler') +
       (where ? ' (' + where + ')' : '') +
-      ' · Fassung 12.10.2026, 20:32';
+      ' · Fassung 01.01.2027, 13:15';
     bar.classList.remove('hide');
   }
   window.addEventListener('error', e => {
@@ -6517,10 +6559,12 @@ function eventEntries(){
 function saveEntry(id, obj){
   S.notes[id] = {tag:'', rating:0, note:JSON.stringify(obj), deleted:false, updatedAt:Date.now()};
   saveNotes();
+  if(String(id).indexOf('plan:') === 0 && typeof SCR !== 'undefined') SCR.autoSync();
 }
 function deleteEntry(id){
   S.notes[id] = {tag:'', rating:0, note:'', deleted:true, updatedAt:Date.now()};
   saveNotes();
+  if(String(id).indexOf('plan:') === 0 && typeof SCR !== 'undefined') SCR.autoSync();
 }
 
 /* TradingView-Link in ein direktes Bild umwandeln */
@@ -15335,6 +15379,271 @@ function renderTheme(){
 }
 function renderLangHint(){}
 
+/* ---------- Screener and Telegram alerts ----------
+   Golden-zone legs come from the alert server (Cloudflare Worker, checks every 5 minutes),
+   the market phase is computed here from Hyperliquid candles (cached for 30 minutes).
+   The server only gets ticker, side, entry, stop, dates and status of the trade plans. */
+const SCR = {
+  URL: 'https://oryol-alarm.damjan-zaric.workers.dev',
+  BOT: 'https://t.me/oryol_alarm_dz_bot',
+  status: null, statusErr: '', mids: {}, phase: null, phaseErr: '', busy: false, syncErr: '', lastSync: 0,
+
+  cfg(){
+    const n = S.notes && S.notes['__alarm__'];
+    if(!n || n.deleted) return null;
+    try{ const d = JSON.parse(n.note || '{}'); return d && d.key ? d : null; }catch(e){ return null; }
+  },
+  url(){ const c = this.cfg(); return (c && c.url) || this.URL; },
+
+  /* What the server may know about the plans – nothing else */
+  planList(){
+    return planEntries().map(p => ({
+      id: p.id, ticker: String(p.ticker || '').toUpperCase(), side: p.side === 'short' ? 'short' : 'long',
+      entry: String(p.entry || ''), stop: String(p.stop || ''), from: p.from || '', to: p.to || '', status: p.status || 'open'
+    })).filter(p => p.ticker);
+  },
+  async sync(){
+    const c = this.cfg();
+    if(!c) return null;
+    const plans = this.planList();
+    const r = await fetch(c.url + '/plans', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({key:c.key, plans})});
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(d.error === 'wrong key' ? 'The alert server is linked to another key.' : 'Alert server answered ' + r.status);
+    this.lastSync = Date.now(); this.syncErr = '';
+    try{ localStorage.setItem('hlj_alarm_sig', JSON.stringify(plans)); }catch(e){}
+    return d;
+  },
+  /* Called from renderAll: send the plans again only when they changed */
+  autoSync(){
+    if(!this.cfg()) return;
+    let sig = '', alt = null;
+    try{ sig = JSON.stringify(this.planList()); alt = localStorage.getItem('hlj_alarm_sig'); }catch(e){ return; }
+    if(sig === alt) return;
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.sync().catch(e => { this.syncErr = e.message; if(S.tab === 'screener') this.renderAlerts(); })
+      .then(() => { if(S.tab === 'screener') this.renderAlerts(); }), 1500);
+  },
+  async connect(){
+    const b = new Uint8Array(24);
+    crypto.getRandomValues(b);
+    const key = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+    saveEntry('__alarm__', {url:this.URL, key, since:Date.now()});
+    try{ await this.sync(); }catch(e){ this.syncErr = e.message; }
+    await this.loadStatus();
+    this.renderAlerts();
+  },
+
+  async loadStatus(){
+    try{
+      const r = await fetch(this.url() + '/status');
+      this.status = await r.json(); this.statusErr = '';
+    }catch(e){ this.status = null; this.statusErr = 'Alert server not reachable.'; }
+  },
+  async loadMids(){ try{ this.mids = await info({type:'allMids'}) || {}; }catch(e){} },
+
+  open(){
+    this.renderAlerts(); this.renderGz(); this.renderPhase();
+    if(this.busy) return;
+    this.busy = true;
+    Promise.all([this.loadStatus(), this.loadMids()]).then(() => { this.renderAlerts(); this.renderGz(); })
+      .finally(() => { this.busy = false; });
+    this.loadPhase(false);
+  },
+  reload(){
+    this.phase = null;
+    try{ localStorage.removeItem('hlj_screener_phase'); }catch(e){}
+    this.open();
+  },
+
+  renderAlerts(){
+    const el = $('#scAlerts');
+    if(!el) return;
+    const c = this.cfg(), st = this.status;
+    if(!c){
+      el.innerHTML = '<h2>Alerts on Telegram</h2>' +
+        '<p class="mut" style="font-size:13.5px;line-height:1.6;margin:6px 0 12px">A message when price touches a golden zone (1H, 4H, 1D · top 20) ' +
+        'or one of your trade plans needs you: its window opens, or price reaches its entry. ' +
+        'The alert server only gets ticker, side, entry, stop, dates and status of your plans – notes stay encrypted.</p>' +
+        '<button id="scConnect" class="primary">Connect alerts</button>';
+      const b = $('#scConnect');
+      if(b) b.addEventListener('click', () => { b.disabled = true; this.connect(); });
+      return;
+    }
+    const teile = [];
+    if(this.statusErr) teile.push('<span class="down">✗ ' + esc(this.statusErr) + '</span>');
+    else if(st){
+      const alt = st.lastRun ? Math.round((Date.now() - st.lastRun) / 60000) : null;
+      teile.push(alt != null && alt < 15 ? '<span class="up">✓ Server running</span> · last check ' + (alt < 1 ? 'just now' : alt + ' min ago')
+        : '<span class="warn">Server has not checked for ' + (alt == null ? 'a while' : alt + ' min') + '</span>');
+      teile.push(st.paired ? '<span class="up">✓ Telegram linked</span>'
+        : '<span class="warn">Telegram not linked yet</span> – open <a href="' + this.BOT + '" target="_blank" rel="noopener">@oryol_alarm_dz_bot</a> and send /start');
+      teile.push(st.plans + ' plan' + (st.plans === 1 ? '' : 's') + ' watched');
+    }else teile.push('<span class="mut">Checking the alert server…</span>');
+    if(this.syncErr) teile.push('<span class="down">' + esc(this.syncErr) + '</span>');
+    el.innerHTML = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<h2 style="margin:0;flex:1">Alerts on Telegram</h2><button id="scSync">Send plans now</button></div>' +
+      '<div style="font-size:13px;margin-top:8px;line-height:1.7">' + teile.join(' · ') + '</div>' +
+      '<div class="mut" style="font-size:12.5px;margin-top:4px">Golden zone 0.618–0.66 on 1H, 4H and 1D · plan window opens (8:00 on the start day) · plan entry reached.</div>';
+    const b = $('#scSync');
+    if(b) b.addEventListener('click', async () => {
+      b.disabled = true;
+      try{ await this.sync(); }catch(e){ this.syncErr = e.message; }
+      await this.loadStatus();
+      this.renderAlerts();
+    });
+  },
+
+  renderGz(){
+    const body = $('#scGz tbody'), note = $('#scGzNote');
+    if(!body) return;
+    const st = this.status;
+    if(!st){ body.innerHTML = ''; note.textContent = this.statusErr || 'Loading legs from the alert server…'; return; }
+    const rows = (st.legs || []).map(l => {
+      const [coin, tf] = String(l.key).split('|');
+      const px = +this.mids[coin] || null;
+      const up = l.dir === 'up';
+      let dist = null, lage = '';
+      if(px){
+        const inZone = up ? px <= l.zone[0] && px >= l.zone[1] : px >= l.zone[0] && px <= l.zone[1];
+        const beyond = up ? px < l.zone[1] : px > l.zone[1];
+        dist = inZone || beyond ? 0 : Math.abs(px - l.zone[0]) / px * 100;
+        lage = inZone ? '<b class="up">In zone</b>' : beyond ? '<span class="warn">Past zone</span>' : dist.toFixed(2) + ' %';
+      }
+      const tr = l.trend == null || l.trend === 'neutral' ? '<span class="mut">unclear</span>'
+        : (l.trend === 'bull') === up ? '<span class="up">with trend</span>' : '<span class="down">against trend</span>';
+      return {coin, tf, dist: dist == null ? 1e9 : dist, html: '<tr><td><b>' + esc(coin) + '</b></td><td>' + esc(String(tf).toUpperCase()) + '</td>' +
+        '<td><span class="pill ' + (up ? 'long' : 'short') + '">' + (up ? 'Long pullback' : 'Short pullback') + '</span></td>' +
+        '<td>' + tr + '</td><td class="mono"><span>' + this.px(l.start) + ' → ' + this.px(l.end) + ' <span class="mut">(' + (+l.atrs).toFixed(1) + ' ATR)</span></span></td>' +
+        '<td class="mono">' + this.px(l.zone[0]) + ' – ' + this.px(l.zone[1]) + '</td>' +
+        '<td class="mono">' + (px ? this.px(px) : '–') + '</td><td>' + (lage || '–') + '</td></tr>'};
+    }).sort((a, b) => a.dist - b.dist);
+    body.innerHTML = rows.map(r => r.html).join('');
+    note.textContent = rows.length
+      ? rows.length + ' active leg' + (rows.length > 1 ? 's' : '') + ' · sorted by distance to the zone · the server refreshes every pair about once an hour'
+      : (st.coins && st.coins.length ? 'No active leg of 3 ATR or more right now.' : 'The alert server is still collecting its first candles.');
+    mobilLabels('#scGz');
+  },
+
+  /* ---------- Market phase (computed here) ---------- */
+  async loadPhase(force){
+    if(!force && this.phase && Date.now() - this.phase.at < 30 * 60e3) return;
+    try{
+      const c = JSON.parse(localStorage.getItem('hlj_screener_phase') || 'null');
+      if(!force && c && Date.now() - c.at < 30 * 60e3){ this.phase = c; this.renderPhase(); return; }
+    }catch(e){}
+    if(this._phaseBusy) return;
+    this._phaseBusy = true; this.phaseErr = '';
+    try{
+      const [meta, ctx] = await info({type:'metaAndAssetCtxs'});
+      const top = meta.universe.map((u, i) => ({coin:u.name, vol:+(ctx[i] || {}).dayNtlVlm || 0, fund:+(ctx[i] || {}).funding || 0, dead:!!u.isDelisted}))
+        .filter(x => !x.dead).sort((a, b) => b.vol - a.vol).slice(0, 20);
+      const rows = [], now = Date.now();
+      for(const t of top){
+        const d1 = await this.candles(t.coin, '1d', 120, now);
+        await new Promise(r => setTimeout(r, 120));
+        const h4 = await this.candles(t.coin, '4h', 220, now);
+        await new Promise(r => setTimeout(r, 120));
+        rows.push(Object.assign({coin:t.coin, fund:t.fund}, this.rechne(d1, h4)));
+        this.phase = {at:now, rows:rows.slice(), teil:true};
+        if(S.tab === 'screener') this.renderPhase();
+      }
+      this.phase = {at:now, rows};
+      try{ localStorage.setItem('hlj_screener_phase', JSON.stringify(this.phase)); }catch(e){}
+    }catch(e){ this.phaseErr = 'Could not load the market data (' + e.message + ').'; }
+    this._phaseBusy = false;
+    if(S.tab === 'screener') this.renderPhase();
+  },
+  async candles(coin, tf, n, now){
+    const ms = tf === '1d' ? 864e5 : 4 * 3600e3;
+    const r = await info({type:'candleSnapshot', req:{coin, interval:tf, startTime:now - n * ms, endTime:now}});
+    return (r || []).map(k => ({t:k.t, o:+k.o, h:+k.h, l:+k.l, c:+k.c}));
+  },
+  rechne(d1, h4){
+    const out = {adx:null, phase:'–', dir:0, cloud:null, s1:null, s4:null, ch7:null, ch30:null};
+    const a = this.adx(d1.slice(0, -1));
+    if(a){
+      out.adx = a.adx; out.dir = a.pdi >= a.mdi ? 1 : -1;
+      out.phase = a.adx >= 25 ? 'Trend' : a.adx < 20 ? 'Range' : 'Transition';
+    }
+    const cl = h4.map(k => k.c);
+    if(cl.length >= 200){
+      const e = this.ema(cl, 200), s = cl.slice(-200).reduce((x, y) => x + y, 0) / 200, p = cl[cl.length - 1];
+      out.cloud = p > Math.max(e, s) ? 'above' : p < Math.min(e, s) ? 'below' : 'inside';
+    }
+    out.s1 = this.struktur(d1); out.s4 = this.struktur(h4);
+    const last = d1.length ? d1[d1.length - 1].c : null;
+    const vor = n => d1.length > n ? d1[d1.length - 1 - n].c : null;
+    if(last && vor(7)) out.ch7 = (last / vor(7) - 1) * 100;
+    if(last && vor(30)) out.ch30 = (last / vor(30) - 1) * 100;
+    return out;
+  },
+  ema(v, n){ const k = 2 / (n + 1); let e = v.slice(0, n).reduce((a, b) => a + b, 0) / n; for(let i = n; i < v.length; i++) e = v[i] * k + e * (1 - k); return e; },
+  adx(c, n = 14){
+    if(c.length < 2 * n + 2) return null;
+    let trS = 0, pS = 0, mS = 0, adx = null;
+    const dx = [];
+    for(let i = 1; i < c.length; i++){
+      const tr = Math.max(c[i].h - c[i].l, Math.abs(c[i].h - c[i - 1].c), Math.abs(c[i].l - c[i - 1].c));
+      const upm = c[i].h - c[i - 1].h, dnm = c[i - 1].l - c[i].l;
+      const p = upm > dnm && upm > 0 ? upm : 0, m = dnm > upm && dnm > 0 ? dnm : 0;
+      if(i <= n){ trS += tr; pS += p; mS += m; if(i < n) continue; }
+      else{ trS = trS - trS / n + tr; pS = pS - pS / n + p; mS = mS - mS / n + m; }
+      const pdi = trS ? 100 * pS / trS : 0, mdi = trS ? 100 * mS / trS : 0;
+      const d = pdi + mdi ? 100 * Math.abs(pdi - mdi) / (pdi + mdi) : 0;
+      dx.push(d);
+      if(dx.length === n) adx = dx.reduce((x, y) => x + y, 0) / n;
+      else if(dx.length > n) adx = (adx * (n - 1) + d) / n;
+      this._di = {pdi, mdi};
+    }
+    return adx == null ? null : {adx, pdi:this._di.pdi, mdi:this._di.mdi};
+  },
+  /* Side of the last close beyond a confirmed 3-candle swing */
+  struktur(c, n = 3){
+    let hoch = null, tief = null, seite = null;
+    for(let i = 0; i < c.length; i++){
+      const j = i - n; // swing at j is confirmed once candle i exists
+      if(j >= n){
+        let H = true, L = true;
+        for(let k = j - n; k <= j + n; k++){
+          if(k === j) continue;
+          if(c[k].h > c[j].h || (k > j && c[k].h === c[j].h)) H = false;
+          if(c[k].l < c[j].l || (k > j && c[k].l === c[j].l)) L = false;
+        }
+        if(H) hoch = c[j].h;
+        if(L) tief = c[j].l;
+      }
+      if(hoch != null && c[i].c > hoch){ seite = 'BULL'; hoch = null; }
+      else if(tief != null && c[i].c < tief){ seite = 'BEAR'; tief = null; }
+    }
+    return seite;
+  },
+  renderPhase(){
+    const body = $('#scPh tbody'), note = $('#scPhNote');
+    if(!body) return;
+    const ph = this.phase;
+    if(!ph){ body.innerHTML = ''; note.textContent = this.phaseErr || 'Loading candles for the top 20…'; return; }
+    const pc = v => v == null ? '–' : '<span class="' + (v >= 0 ? 'up' : 'down') + '">' + (v >= 0 ? '+' : '') + v.toFixed(1) + ' %</span>';
+    const sd = s => s ? '<span class="' + (s === 'BULL' ? 'up' : 'down') + '">' + s + '</span>' : '–';
+    body.innerHTML = ph.rows.map(r => '<tr><td><b>' + esc(r.coin) + '</b></td>' +
+      '<td>' + (r.phase === '–' ? '–' : esc(r.phase) + (r.phase === 'Range' ? '' : ' ' + (r.dir > 0 ? 'up' : 'down'))) + '</td>' +
+      '<td class="mono">' + (r.adx == null ? '–' : r.adx.toFixed(0)) + '</td>' +
+      '<td>' + (r.cloud ? '<span class="' + (r.cloud === 'above' ? 'up' : r.cloud === 'below' ? 'down' : 'mut') + '">' + r.cloud + '</span>' : '–') + '</td>' +
+      '<td>' + sd(r.s1) + '</td><td>' + sd(r.s4) + '</td><td>' + pc(r.ch7) + '</td><td>' + pc(r.ch30) + '</td>' +
+      '<td class="mono">' + (r.fund * 100).toFixed(4) + ' %</td></tr>').join('');
+    note.textContent = this.phaseErr || (ph.teil ? 'Loading… ' + ph.rows.length + ' of 20' :
+      'As of ' + new Date(ph.at).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}) + ' · refreshed after 30 minutes or with ↻');
+    mobilLabels('#scPh');
+  },
+  px(v){
+    v = +v;
+    if(!isFinite(v)) return '–';
+    const a = Math.abs(v), d = a >= 1000 ? 0 : a >= 100 ? 1 : a >= 1 ? 3 : a >= 0.01 ? 4 : 6;
+    return v.toLocaleString('en-US', {minimumFractionDigits:d, maximumFractionDigits:d});
+  }
+};
+$('#scReload').addEventListener('click', () => SCR.reload());
+
 /* ---------- Tabs / Render ---------- */
 const GROUPS = [
   {id:'home', label:'Home', tabs:[['dashboard','Today']]},
@@ -15342,7 +15651,7 @@ const GROUPS = [
   {id:'stats', label:'Stats', tabs:[['overview','Overview'],['setups','Setups'],['longshort','Long / Short'],
     ['insights','Insights'],['behavior','Behavior'],['progress','Progress'],['excursion','Excursions']]},
   {id:'plan', label:'Plan', tabs:[['plans','Trade plans'],['calendar','Calendar']]},
-  {id:'cycles', label:'Cycles', tabs:[['cycles','Hurst cycles']]},
+  {id:'cycles', label:'Cycles', tabs:[['cycles','Hurst cycles'],['screener','Screener']]},
   {id:'lab', label:'Lab', more:true, tabs:[['calc','Compound calculator'],['labimpact','Impact'],['labexit','Exit & stop'],
     ['discipline','Discipline'],['cohort','Cohorts'],['sim','Simulator']]},
   {id:'paper', label:'Paper trading', more:true, tabs:[['paper','Terminal'],['papersess','Sessions']]},
@@ -15443,13 +15752,14 @@ function switchTab(t){
     if(el) el.classList.toggle('hide', v !== t);
   });
   $('#globalFilters').classList.toggle('hide',
-    ['settings','tax','positions','vaults','plans','calendar','sim','dashboard','paper','papersess','cycles'].indexOf(t) >= 0);
+    ['settings','tax','positions','vaults','plans','calendar','sim','dashboard','paper','papersess','cycles','screener'].indexOf(t) >= 0);
   if(t === 'sim' && !S.simDone){ S.simDone = true; renderSim(); }
   if(t === 'labexit') renderGrid(filtered());
   if(t === 'cohort') renderKohorte();
   if(t === 'paper') paperOeffnen();
   if(t === 'papersess') renderPaperSessions();
   if(t === 'cycles') CYC.oeffnen();
+  if(t === 'screener') SCR.open();
   window.scrollTo(0, 0);
 }
 
@@ -15486,6 +15796,7 @@ function renderAll(){
   renderDashboard();
   renderHello();
   try{ renderCyclesHint(); }catch(e){}
+  try{ SCR.autoSync(); }catch(e){}
   renderBehavior(tr);
   renderPlanned(tr);
   renderProgress(tr);
