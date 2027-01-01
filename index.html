@@ -1642,8 +1642,9 @@ tr.sc-klick{cursor:pointer} tr.sc-klick:hover > td{background:rgba(127,127,127,.
     <details class="panel">
       <summary style="cursor:pointer;font-family:var(--serif);font-size:17px;font-weight:600">How the screener works</summary>
       <div class="mut" style="font-size:13.5px;line-height:1.65;margin-top:10px">
-        <p><b>Swings.</b> A swing high or low needs 3 candles on each side, so it is confirmed 3 candles late. The leg runs from the low before the
-        last high to that high (or the mirror for a down leg). Everything after the high is internal until the high breaks.</p>
+        <p><b>Swings.</b> A swing high or low needs 3 candles on each side, so it is confirmed 3 candles late. The leg ends at the last swing high
+        and starts at the lowest wick of the whole move: the lowest low since price was last at or above that high (mirrored for a
+        down leg). So 1 and 0 always sit on the absolute wicks. Everything after the high is internal until the high breaks.</p>
         <p><b>Leg size.</b> Only legs of at least 3 ATR(14) count, so small zigzags are ignored.</p>
         <p><b>Golden zone.</b> 0.618 to 0.66 of the leg. A new high or low replaces the leg; a break of the leg's start makes it invalid.</p>
         <p><b>Trend 4H.</b> Price above both the 200 EMA and 200 SMA on 4H is an uptrend, below both a downtrend, in between unclear.
@@ -1804,7 +1805,7 @@ tr.sc-klick{cursor:pointer} tr.sc-klick:hover > td{background:rgba(127,127,127,.
   </section>
 
   <div class="foot">
-    <span class="build">Fassung 01.01.2027, 14:45</span><br>
+    <span class="build">Fassung 01.01.2027, 15:00</span><br>
     Daten live von der öffentlichen Hyperliquid-API · keine Anmeldung, kein API-Key, keine Server<br>
     Nur Lesezugriff – dieses Journal kann nichts traden und braucht keine privaten Schlüssel.
   </div>
@@ -3976,7 +3977,7 @@ function setLang(l){
   location.reload();
 }
 
-const BUILD = '01.01.2027, 14:45';
+const BUILD = '01.01.2027, 15:00';
 const API = 'https://api.hyperliquid.xyz/info';
 
 /* Fehler nicht mehr stillschweigend verschlucken */
@@ -3990,7 +3991,7 @@ const API = 'https://api.hyperliquid.xyz/info';
     if(!bar || !msg) return;
     msg.textContent = String(what || 'Unbekannter Fehler') +
       (where ? ' (' + where + ')' : '') +
-      ' · Fassung 01.01.2027, 14:45';
+      ' · Fassung 01.01.2027, 15:00';
     bar.classList.remove('hide');
   }
   window.addEventListener('error', e => {
