@@ -526,6 +526,7 @@ header{background:var(--side);border-color:var(--line);backdrop-filter:none}
 .morekpis .kpi .v{font-size:18px}
 #kpis > .kpi .v{font-size:26px}
 .cychart{position:relative;height:500px;touch-action:none;user-select:none}
+tr.sc-klick{cursor:pointer} tr.sc-klick:hover > td{background:rgba(127,127,127,.07)}
 .cychart canvas{display:block;cursor:crosshair}
 @media (max-width:979px){ .cychart{height:380px} }
 .cyc-row{display:flex;gap:10px;align-items:flex-start;margin-top:8px}
@@ -1803,7 +1804,7 @@ header{background:var(--side);border-color:var(--line);backdrop-filter:none}
   </section>
 
   <div class="foot">
-    <span class="build">Fassung 01.01.2027, 14:10</span><br>
+    <span class="build">Fassung 01.01.2027, 14:45</span><br>
     Daten live von der öffentlichen Hyperliquid-API · keine Anmeldung, kein API-Key, keine Server<br>
     Nur Lesezugriff – dieses Journal kann nichts traden und braucht keine privaten Schlüssel.
   </div>
@@ -1820,6 +1821,21 @@ header{background:var(--side);border-color:var(--line);backdrop-filter:none}
 </div>
 
 <!-- COIN-STATISTIK -->
+<div class="modal" id="scChartModal">
+  <div class="sheet" style="max-width:1000px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+      <div>
+        <h3 id="scChTitle">–</h3>
+        <div class="mut" style="font-size:12.5px" id="scChSub">–</div>
+      </div>
+      <button id="scChClose">✕</button>
+    </div>
+    <div class="filters" id="scChTf" style="margin:10px 0 4px;gap:6px"></div>
+    <div class="chips" id="scChLegs" style="margin:2px 0 8px"></div>
+    <div class="cychart" id="scChBox" style="height:440px"><canvas id="scChCanvas"></canvas></div>
+    <div id="scChInfo" style="font-size:13px;margin-top:8px;line-height:1.6"></div>
+  </div>
+</div>
 <div class="modal" id="coinModal">
   <div class="sheet">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
@@ -3960,7 +3976,7 @@ function setLang(l){
   location.reload();
 }
 
-const BUILD = '01.01.2027, 14:10';
+const BUILD = '01.01.2027, 14:45';
 const API = 'https://api.hyperliquid.xyz/info';
 
 /* Fehler nicht mehr stillschweigend verschlucken */
@@ -3974,7 +3990,7 @@ const API = 'https://api.hyperliquid.xyz/info';
     if(!bar || !msg) return;
     msg.textContent = String(what || 'Unbekannter Fehler') +
       (where ? ' (' + where + ')' : '') +
-      ' · Fassung 01.01.2027, 14:10';
+      ' · Fassung 01.01.2027, 14:45';
     bar.classList.remove('hide');
   }
   window.addEventListener('error', e => {
@@ -15541,7 +15557,7 @@ const SCR = {
       }
       const tr = l.trend == null || l.trend === 'neutral' ? '<span class="mut">unclear</span>'
         : (l.trend === 'bull') === up ? '<span class="up">with trend</span>' : '<span class="down">against trend</span>';
-      return {coin, tf, dist: dist == null ? 1e9 : dist, html: '<tr><td><b>' + esc(coin) + '</b></td><td>' + esc(String(tf).toUpperCase()) + '</td>' +
+      return {coin, tf, dist: dist == null ? 1e9 : dist, html: '<tr class="sc-klick" data-c="' + esc(coin) + '" data-tf="' + esc(tf) + '" data-leg="' + esc(l.id || '') + '"><td><b>' + esc(coin) + '</b></td><td>' + esc(String(tf).toUpperCase()) + '</td>' +
         '<td><span class="pill ' + (up ? 'long' : 'short') + '">' + (up ? 'Long pullback' : 'Short pullback') + '</span></td>' +
         '<td>' + tr + '</td><td class="mono"><span>' + this.px(l.start) + ' → ' + this.px(l.end) + ' <span class="mut">(' + (+l.atrs).toFixed(1) + ' ATR)</span></span></td>' +
         '<td class="mono">' + this.px(l.zone[0]) + ' – ' + this.px(l.zone[1]) + '</td>' +
@@ -15552,6 +15568,7 @@ const SCR = {
       ? rows.length + ' active leg' + (rows.length > 1 ? 's' : '') + ' · sorted by distance to the zone · the server refreshes every pair about once an hour'
       : (st.coins && st.coins.length ? 'No active leg of 3 ATR or more right now.' : 'The alert server is still collecting its first candles.');
     mobilLabels('#scGz');
+    this.klickbar('#scGz');
   },
 
   /* ---------- Ranges and divergences (computed by the alert server) ---------- */
@@ -15577,7 +15594,7 @@ const SCR = {
       const stat = kaputt ? '<span class="' + (/up/.test(r.status) ? 'up' : 'down') + '">Broken ' + (/up/.test(r.status) ? 'up' : 'down') + '</span> <span class="mut">' + this.zeit(r.brokenT) + '</span>'
         : '<span class="up">Confirmed</span> <span class="mut">since ' + this.zeit(r.startT) + '</span>';
       const bar = Math.max(0, Math.min(100, pos));
-      return {rank: kaputt ? 1e9 : -Math.abs(pos - 50), html: '<tr><td><b>' + esc(coin) + '</b></td>' +
+      return {rank: kaputt ? 1e9 : -Math.abs(pos - 50), html: '<tr class="sc-klick" data-c="' + esc(coin) + '" data-tf="1h"><td><b>' + esc(coin) + '</b></td>' +
         '<td class="mono">' + this.px(r.low) + ' – ' + this.px(r.high) + '</td><td class="mono">' + this.px(r.eq) + '</td>' +
         '<td><span style="display:inline-flex;align-items:center;gap:8px"><span style="display:inline-block;width:70px;height:6px;border-radius:3px;background:var(--line);position:relative">' +
         '<span style="position:absolute;top:-3px;left:calc(' + bar.toFixed(0) + '% - 3px);width:6px;height:12px;border-radius:2px;background:var(--acc)"></span></span>' +
@@ -15588,6 +15605,7 @@ const SCR = {
     note.textContent = rows.length ? rows.length + ' range' + (rows.length > 1 ? 's' : '') + ' · closest to an edge first · 0 % = range low, 100 % = range high'
       : 'No confirmed 1H range among the top 20 right now.';
     mobilLabels('#scRg');
+    this.klickbar('#scRg');
   },
   renderDv(){
     const body = $('#scDv tbody'), note = $('#scDvNote');
@@ -15596,7 +15614,7 @@ const SCR = {
     if(!st){ body.innerHTML = ''; note.textContent = this.statusErr || 'Loading divergences from the alert server…'; return; }
     const rows = (st.divs || []).slice().sort((a, b) => (b.taps - a.taps) || (b.t - a.t)).map(d => {
       const [coin, tf] = String(d.key).split('|'), bull = d.type === 'bull';
-      return '<tr><td><b>' + esc(coin) + '</b></td><td>' + esc(String(tf).toUpperCase()) + '</td>' +
+      return '<tr class="sc-klick" data-c="' + esc(coin) + '" data-tf="' + esc(tf) + '" data-div="' + (+d.t || '') + '"><td><b>' + esc(coin) + '</b></td><td>' + esc(String(tf).toUpperCase()) + '</td>' +
         '<td><span class="pill ' + (bull ? 'long' : 'short') + '">' + (bull ? 'Bullish' : 'Bearish') + '</span>' +
         (d.weak ? ' <span class="mut">weak</span>' : '') + (d.obos ? ' <span class="warn">from ' + (bull ? 'OS' : 'OB') + '</span>' : '') + '</td>' +
         '<td>' + (d.taps >= 3 ? '<b>3 taps</b>' : '2') + '</td><td class="mono">' + d.rsi[0] + ' → ' + d.rsi[1] + '</td>' +
@@ -15606,6 +15624,7 @@ const SCR = {
     note.textContent = rows.length ? rows.length + ' divergence' + (rows.length > 1 ? 's' : '') + ' still valid · 3 taps first, then the newest'
       : 'No valid divergence right now.';
     mobilLabels('#scDv');
+    this.klickbar('#scDv');
   },
 
   /* ---------- Market phase (computed here) ---------- */
@@ -15708,7 +15727,7 @@ const SCR = {
     if(!ph){ body.innerHTML = ''; note.textContent = this.phaseErr || 'Loading candles for the top 20…'; return; }
     const pc = v => v == null ? '–' : '<span class="' + (v >= 0 ? 'up' : 'down') + '">' + (v >= 0 ? '+' : '') + v.toFixed(1) + ' %</span>';
     const sd = s => s ? '<span class="' + (s === 'BULL' ? 'up' : 'down') + '">' + s + '</span>' : '–';
-    body.innerHTML = ph.rows.map(r => '<tr><td><b>' + esc(r.coin) + '</b></td>' +
+    body.innerHTML = ph.rows.map(r => '<tr class="sc-klick" data-c="' + esc(r.coin) + '" data-tf="4h"><td><b>' + esc(r.coin) + '</b></td>' +
       '<td>' + (r.phase === '–' ? '–' : esc(r.phase) + (r.phase === 'Range' ? '' : ' ' + (r.dir > 0 ? 'up' : 'down'))) + '</td>' +
       '<td class="mono">' + (r.adx == null ? '–' : r.adx.toFixed(0)) + '</td>' +
       '<td>' + (r.cloud ? '<span class="' + (r.cloud === 'above' ? 'up' : r.cloud === 'below' ? 'down' : 'mut') + '">' + r.cloud + '</span>' : '–') + '</td>' +
@@ -15717,6 +15736,198 @@ const SCR = {
     note.textContent = this.phaseErr || (ph.teil ? 'Loading… ' + ph.rows.length + ' of 20' :
       'As of ' + new Date(ph.at).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}) + ' · refreshed after 30 minutes or with ↻');
     mobilLabels('#scPh');
+    this.klickbar('#scPh');
+  },
+
+  /* ---------- Chart with the fib of a leg (candles straight from Hyperliquid) ---------- */
+  TFMS: {'1h':3600e3, '4h':14400e3, '1d':864e5},
+  TFN: {'1h':300, '4h':320, '1d':200},
+  klickbar(sel){
+    $$(sel + ' tbody tr.sc-klick').forEach(tr => tr.addEventListener('click', () =>
+      this.openChart(tr.dataset.c, tr.dataset.tf || '4h', {leg:tr.dataset.leg || null, div:+tr.dataset.div || null})));
+  },
+  openChart(coin, tf, opt){
+    opt = opt || {};
+    this.chart = {coin, tf: this.TFMS[tf] ? tf : '4h', leg: opt.leg || null, div: opt.div || null, c: null, err: ''};
+    $('#scChartModal').classList.add('on');
+    document.body.style.overflow = 'hidden';
+    this.chartHead(); this.drawChart();
+    this.loadChart();
+  },
+  closeChart(){
+    const m = $('#scChartModal');
+    if(!m || !m.classList.contains('on')) return;
+    m.classList.remove('on'); document.body.style.overflow = ''; this.chart = null;
+  },
+  async loadChart(){
+    const ch = this.chart;
+    if(!ch) return;
+    const ms = this.TFMS[ch.tf], n = this.TFN[ch.tf], now = Date.now();
+    try{
+      const r = await info({type:'candleSnapshot', req:{coin:ch.coin, interval:ch.tf, startTime:now - n * ms, endTime:now}});
+      if(this.chart !== ch) return;
+      ch.c = (r || []).map(k => ({t:k.t, o:+k.o, h:+k.h, l:+k.l, c:+k.c}));
+      if(!ch.c.length) ch.err = 'No candles for this market.';
+    }catch(e){ if(this.chart === ch) ch.err = 'Could not load the candles.'; }
+    if(this.chart !== ch) return;
+    this.chartHead(); this.drawChart();
+  },
+  chartLegs(){
+    const ch = this.chart, st = this.status;
+    if(!ch || !st) return [];
+    return (st.legs || []).filter(l => l.key === ch.coin + '|' + ch.tf);
+  },
+  chartLeg(){
+    const legs = this.chartLegs(), ch = this.chart;
+    if(!legs.length) return null;
+    return legs.find(l => l.id && l.id === ch.leg) || legs[0];
+  },
+  chartHead(){
+    const ch = this.chart;
+    if(!ch) return;
+    $('#scChTitle').textContent = ch.coin + ' · ' + ch.tf.toUpperCase();
+    const last = ch.c && ch.c.length ? ch.c[ch.c.length - 1].c : null;
+    $('#scChSub').textContent = ch.err ? ch.err : !ch.c ? 'Loading candles from Hyperliquid…'
+      : 'Hyperliquid · last ' + this.px(last) + ' · ' + ch.c.length + ' candles';
+    $('#scChTf').innerHTML = ['1h', '4h', '1d'].map(t =>
+      '<button class="tab' + (t === ch.tf ? ' on' : '') + '" data-sctf="' + t + '">' + t.toUpperCase() + '</button>').join('');
+    $$('#scChTf [data-sctf]').forEach(b => b.addEventListener('click', () => {
+      if(!this.chart || b.dataset.sctf === this.chart.tf) return;
+      this.chart.tf = b.dataset.sctf; this.chart.leg = null; this.chart.div = null; this.chart.c = null; this.chart.err = '';
+      this.chartHead(); this.drawChart(); this.loadChart();
+    }));
+    const legs = this.chartLegs(), akt = this.chartLeg();
+    $('#scChLegs').innerHTML = legs.length > 1 ? legs.map(l =>
+      '<button class="chip' + (l === akt ? ' on' : '') + '" data-scleg="' + esc(l.id || '') + '">' +
+      (l.dir === 'up' ? 'Long pullback ' : 'Short pullback ') + this.px(l.start) + ' → ' + this.px(l.end) + '</button>').join('') : '';
+    $$('#scChLegs [data-scleg]').forEach(b => b.addEventListener('click', () => {
+      this.chart.leg = b.dataset.scleg; this.chartHead(); this.drawChart();
+    }));
+    const inf = $('#scChInfo');
+    if(akt){
+      const up = akt.dir === 'up', tr = akt.trend == null || akt.trend === 'neutral' ? 'trend unclear'
+        : (akt.trend === 'bull') === up ? 'with the 4H trend' : 'against the 4H trend';
+      let lage = '';
+      if(last){
+        const inZ = up ? last <= akt.zone[0] && last >= akt.zone[1] : last >= akt.zone[0] && last <= akt.zone[1];
+        const past = up ? last < akt.zone[1] : last > akt.zone[1];
+        lage = inZ ? ' · <b class="up">price is in the zone</b>' : past ? ' · <span class="warn">price is past the zone</span>'
+          : ' · ' + (Math.abs(last - akt.zone[0]) / last * 100).toFixed(2) + ' % to the zone';
+      }
+      inf.innerHTML = '<span class="pill ' + (up ? 'long' : 'short') + '">' + (up ? 'Long pullback' : 'Short pullback') + '</span> ' +
+        'Fib from <b>1</b> = ' + this.px(akt.start) + ' (' + this.zeit(akt.startT) + ') to <b>0</b> = ' + this.px(akt.end) + ' (' + this.zeit(akt.endT) + ') · ' +
+        (+akt.atrs).toFixed(1) + ' ATR · golden zone ' + this.px(akt.zone[0]) + ' – ' + this.px(akt.zone[1]) + ' · ' + tr + lage +
+        ' · invalid ' + (up ? 'below ' : 'above ') + this.px(akt.start);
+    }else inf.innerHTML = '<span class="mut">No active leg of 3 ATR or more on ' + ch.tf.toUpperCase() + ' for ' + esc(ch.coin) +
+      (ch.tf === '1h' ? '' : ' – try another timeframe') + '.</span>';
+  },
+  drawChart(){
+    const ch = this.chart, cv = $('#scChCanvas'), box = $('#scChBox');
+    if(!ch || !cv || !box || !box.getBoundingClientRect) return;
+    const W = Math.max(280, box.clientWidth || 600), H = Math.max(240, box.clientHeight || 420);
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    if(cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    }
+    const ctx = cv.getContext && cv.getContext('2d');
+    if(!ctx || !ctx.setTransform) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cs = getComputedStyle(document.documentElement), farbe = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
+    const FG = farbe('--txt', '#ddd'), MUT = farbe('--muted', '#888'), LINE = farbe('--line', '#333'), BG = farbe('--panel', '#111');
+    const UP = farbe('--up', '#4cc38a'), DN = farbe('--down', '#e06c63'), GOLD = farbe('--warn', '#d6a44a'), ACC = farbe('--acc', '#45b783');
+    ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+    const c = ch.c;
+    if(!c || !c.length){ ctx.fillStyle = MUT; ctx.font = '13px system-ui'; ctx.fillText(ch.err || 'Loading…', 16, 28); return; }
+    const L = 8, R = W - 74, T = 12, B = H - 26, n = c.length;
+    const leg = this.chartLeg();
+    const idx = t => { let b = 0; for(let i = 0; i < n; i++) if(Math.abs(c[i].t - t) < Math.abs(c[b].t - t)) b = i; return b; };
+    const iS = leg ? idx(leg.startT) : null, iE = leg ? idx(leg.endT) : null;
+    // Visible window: from a bit before the leg's start to now, at least 80 candles
+    let von = n - 120;
+    if(leg) von = Math.min(von, iS - Math.max(8, Math.round((n - iS) * 0.15)));
+    von = Math.max(0, Math.min(von, n - 80));
+    const bis = n - 1 + Math.max(3, Math.round((n - von) * 0.06));
+    const x = i => L + (i - von + 0.5) / (bis - von + 1) * (R - L);
+    const cw = Math.max(1, (R - L) / (bis - von + 1) * 0.7);
+    let lo = Infinity, hi = -Infinity;
+    for(let i = von; i < n; i++){ lo = Math.min(lo, c[i].l); hi = Math.max(hi, c[i].h); }
+    const rg = ch.tf === '1h' && this.status && this.status.ranges ? this.status.ranges[ch.coin] : null;
+    if(leg){ lo = Math.min(lo, leg.start, leg.end); hi = Math.max(hi, leg.start, leg.end); }
+    const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+    const y = p => T + (hi - p) / (hi - lo) * (B - T);
+    // Grid, price axis
+    ctx.lineWidth = 1; ctx.font = '11px system-ui'; ctx.textAlign = 'left';
+    for(let k = 0; k <= 5; k++){
+      const p = lo + (hi - lo) * k / 5, yy = Math.round(y(p)) + 0.5;
+      ctx.strokeStyle = LINE; ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(R, yy); ctx.stroke();
+      ctx.fillStyle = MUT; ctx.fillText(this.px(p), R + 6, yy + 4);
+    }
+    // Time axis
+    ctx.textAlign = 'center';
+    const nT = Math.max(1, Math.min(5, Math.floor((R - L) / (ch.tf === '1d' ? 70 : 120))));
+    for(let k = 0; k <= nT; k++){
+      const i = Math.round(von + (n - 1 - von) * k / nT), d = new Date(c[i].t);
+      const lab = ch.tf === '1d' ? d.toLocaleDateString('en-GB', {day:'2-digit', month:'short'})
+        : d.toLocaleString('en-GB', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'});
+      ctx.fillStyle = MUT; ctx.fillText(lab, Math.min(R - 40, Math.max(L + 40, x(i))), H - 8);
+    }
+    // Range (1H)
+    if(rg && !/^broken/.test(rg.status)){
+      ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = MUT; ctx.globalAlpha = 0.9;
+      const xs = Math.max(L, x(idx(rg.startT)));
+      [[rg.high, 'Range high'], [rg.eq, 'EQ'], [rg.low, 'Range low']].forEach(([p, lab]) => {
+        const yy = Math.round(y(p)) + 0.5; ctx.beginPath(); ctx.moveTo(xs, yy); ctx.lineTo(R, yy); ctx.stroke();
+        ctx.fillStyle = MUT; ctx.textAlign = 'left'; ctx.fillText(lab, xs + 4, yy - 4);
+      });
+      ctx.restore();
+    }
+    // Golden zone band and fib lines (0 and 1)
+    if(leg){
+      const xs = Math.max(L, x(iS)), zA = y(leg.zone[0]), zB = y(leg.zone[1]);
+      ctx.save(); ctx.globalAlpha = 0.22; ctx.fillStyle = GOLD; ctx.fillRect(xs, Math.min(zA, zB), R - xs, Math.abs(zB - zA) || 1); ctx.restore();
+      ctx.save(); ctx.strokeStyle = GOLD; ctx.lineWidth = 1;
+      [zA, zB].forEach(yy => { ctx.beginPath(); ctx.moveTo(xs, Math.round(yy) + 0.5); ctx.lineTo(R, Math.round(yy) + 0.5); ctx.stroke(); });
+      ctx.restore();
+      [leg.start, leg.end].forEach(p => {
+        const yy = Math.round(y(p)) + 0.5;
+        ctx.save(); ctx.strokeStyle = FG; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xs, yy); ctx.lineTo(R, yy); ctx.stroke(); ctx.restore();
+      });
+    }
+    // Candles
+    for(let i = von; i < n; i++){
+      const k = c[i], col = k.c >= k.o ? UP : DN, xx = x(i);
+      ctx.strokeStyle = col; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.round(xx) + 0.5, y(k.h)); ctx.lineTo(Math.round(xx) + 0.5, y(k.l)); ctx.stroke();
+      const yo = y(k.o), yc = y(k.c);
+      ctx.fillStyle = col; ctx.fillRect(xx - cw / 2, Math.min(yo, yc), cw, Math.max(1, Math.abs(yc - yo)));
+    }
+    // Fib labels on top of the candles, at the right edge
+    if(leg){
+      // The leg itself: where the fib was drawn from and to
+      ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = ACC; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x(iS), y(leg.start)); ctx.lineTo(x(iE), y(leg.end)); ctx.stroke(); ctx.restore();
+      [[iS, leg.start], [iE, leg.end]].forEach(([i, p]) => { ctx.fillStyle = ACC; ctx.beginPath(); ctx.arc(x(i), y(p), 3.5, 0, Math.PI * 2); ctx.fill(); });
+      const schild = (txt, yy, col) => {
+        ctx.font = '600 11px system-ui'; ctx.textAlign = 'right';
+        const w = ctx.measureText(txt).width + 10;
+        ctx.save(); ctx.globalAlpha = 0.88; ctx.fillStyle = BG; ctx.fillRect(R - w - 4, yy - 8, w, 16); ctx.restore();
+        ctx.fillStyle = col; ctx.fillText(txt, R - 9, yy + 4);
+      };
+      const zA = y(leg.zone[0]), zB = y(leg.zone[1]);
+      schild('1 · ' + this.px(leg.start), y(leg.start) + (leg.dir === 'up' ? 10 : -10), FG);
+      schild('0 · ' + this.px(leg.end), y(leg.end) + (leg.dir === 'up' ? -10 : 10), FG);
+      schild('golden zone 0.618–0.66', leg.dir === 'up' ? Math.max(zA, zB) + 11 : Math.min(zA, zB) - 11, GOLD);
+    }
+    // Divergence pivot
+    if(ch.div){
+      const i = idx(ch.div);
+      if(i >= von){ ctx.save(); ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x(i), y(c[i].c), 7, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    }
+    // Last price
+    const last = c[n - 1].c, yl = Math.round(y(last)) + 0.5;
+    ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = MUT; ctx.beginPath(); ctx.moveTo(L, yl); ctx.lineTo(R, yl); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = c[n - 1].c >= c[n - 1].o ? UP : DN; ctx.fillRect(R + 2, yl - 9, W - R - 4, 18);
+    ctx.fillStyle = '#fff'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'left'; ctx.fillText(this.px(last), R + 6, yl + 4);
   },
   px(v){
     v = +v;
@@ -15726,6 +15937,9 @@ const SCR = {
   }
 };
 $('#scReload').addEventListener('click', () => SCR.reload());
+$('#scChClose').addEventListener('click', () => SCR.closeChart());
+$('#scChartModal').addEventListener('click', e => { if(e.target.id === 'scChartModal') SCR.closeChart(); });
+window.addEventListener('resize', () => { if(SCR.chart) SCR.drawChart(); });
 
 /* ---------- Tabs / Render ---------- */
 const GROUPS = [
@@ -16008,7 +16222,7 @@ $('#watchReset').addEventListener('click', () => {
 
 document.addEventListener('keydown', e => {
   if(e.key !== 'Escape') return;
-  closeModal(); closePlanModal(); closeEvModal(); closeWallets(); closeCoin();
+  closeModal(); closePlanModal(); closeEvModal(); closeWallets(); closeCoin(); SCR.closeChart();
 });
 
 /* Kalender: Planung / PnL */
