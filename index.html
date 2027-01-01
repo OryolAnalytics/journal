@@ -1609,6 +1609,26 @@ header{background:var(--side);border-color:var(--line);backdrop-filter:none}
       </div>
     </div>
     <div class="panel">
+      <h2>Ranges · 1H</h2>
+      <div id="scRgNote" class="mut" style="font-size:12.5px;margin:6px 0 10px"></div>
+      <div class="scroll">
+        <table id="scRg" class="karten">
+          <thead><tr><th>Market</th><th>Range</th><th>EQ</th><th>Price in range</th><th>Deviation</th><th>Status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>RSI divergences · 1H + 4H</h2>
+      <div id="scDvNote" class="mut" style="font-size:12.5px;margin:6px 0 10px"></div>
+      <div class="scroll">
+        <table id="scDv" class="karten">
+          <thead><tr><th>Market</th><th>TF</th><th>Type</th><th>Taps</th><th>RSI</th><th>Pivot</th><th>When</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
       <h2>Market phase · top 20 by volume</h2>
       <div id="scPhNote" class="mut" style="font-size:12.5px;margin:6px 0 10px"></div>
       <div class="scroll">
@@ -1629,7 +1649,16 @@ header{background:var(--side);border-color:var(--line);backdrop-filter:none}
         A pullback in the trend's direction is marked “with trend”.</p>
         <p><b>Phase.</b> ADX(14) on the daily chart: 25 or more is a trend, below 20 a range, in between a transition.
         Structure is the side of the last close beyond a 3-candle swing.</p>
-        <p><b>Alerts.</b> The alert server checks every 5 minutes and sends each leg only once. Data only, not signals.</p>
+        <p><b>Ranges (1H).</b> The range high is the highest candle body of a swing high, the range low the lowest body of a swing low,
+        within the longest window up to now that has at least 2 swings in the top 20 % and 2 in the bottom 20 %, lasts 24 candles or more,
+        is 2–15 ATR wide and never had 2 closes in a row outside. A wick or a single close outside that comes back is a deviation;
+        2 closes in a row outside is a breakout.</p>
+        <p><b>RSI divergences.</b> RSI(14) on closes, regular divergences only: two swings of the close 5–40 candles apart, a higher high with
+        a lower RSI (bearish) or a lower low with a higher RSI (bullish). The newer swing is from the last 24 hours (1H) or 60 hours (4H), and the
+        divergence is dropped once a close goes beyond it. Weak = RSI gap under 5 points; 3 taps = three swings in a row; “from OB/OS” = the first
+        swing came from above 70 or below 30.</p>
+        <p><b>Alerts.</b> The alert server checks prices every minute and refreshes candles every 3 minutes, a few markets at a time.
+        Each leg is sent only once. Data only, not signals.</p>
       </div>
     </details>
   </section>
@@ -1774,7 +1803,7 @@ header{background:var(--side);border-color:var(--line);backdrop-filter:none}
   </section>
 
   <div class="foot">
-    <span class="build">Fassung 01.01.2027, 13:15</span><br>
+    <span class="build">Fassung 01.01.2027, 14:10</span><br>
     Daten live von der öffentlichen Hyperliquid-API · keine Anmeldung, kein API-Key, keine Server<br>
     Nur Lesezugriff – dieses Journal kann nichts traden und braucht keine privaten Schlüssel.
   </div>
@@ -3931,7 +3960,7 @@ function setLang(l){
   location.reload();
 }
 
-const BUILD = '01.01.2027, 13:15';
+const BUILD = '01.01.2027, 14:10';
 const API = 'https://api.hyperliquid.xyz/info';
 
 /* Fehler nicht mehr stillschweigend verschlucken */
@@ -3945,7 +3974,7 @@ const API = 'https://api.hyperliquid.xyz/info';
     if(!bar || !msg) return;
     msg.textContent = String(what || 'Unbekannter Fehler') +
       (where ? ' (' + where + ')' : '') +
-      ' · Fassung 01.01.2027, 13:15';
+      ' · Fassung 01.01.2027, 14:10';
     bar.classList.remove('hide');
   }
   window.addEventListener('error', e => {
@@ -15443,10 +15472,10 @@ const SCR = {
   async loadMids(){ try{ this.mids = await info({type:'allMids'}) || {}; }catch(e){} },
 
   open(){
-    this.renderAlerts(); this.renderGz(); this.renderPhase();
+    this.renderAlerts(); this.renderGz(); this.renderRg(); this.renderDv(); this.renderPhase();
     if(this.busy) return;
     this.busy = true;
-    Promise.all([this.loadStatus(), this.loadMids()]).then(() => { this.renderAlerts(); this.renderGz(); })
+    Promise.all([this.loadStatus(), this.loadMids()]).then(() => { this.renderAlerts(); this.renderGz(); this.renderRg(); this.renderDv(); })
       .finally(() => { this.busy = false; });
     this.loadPhase(false);
   },
@@ -15474,7 +15503,7 @@ const SCR = {
     if(this.statusErr) teile.push('<span class="down">✗ ' + esc(this.statusErr) + '</span>');
     else if(st){
       const alt = st.lastRun ? Math.round((Date.now() - st.lastRun) / 60000) : null;
-      teile.push(alt != null && alt < 15 ? '<span class="up">✓ Server running</span> · last check ' + (alt < 1 ? 'just now' : alt + ' min ago')
+      teile.push(alt != null && alt < 15 ? '<span class="up">✓ Server running</span> · last refresh ' + (alt < 1 ? 'just now' : alt + ' min ago')
         : '<span class="warn">Server has not checked for ' + (alt == null ? 'a while' : alt + ' min') + '</span>');
       teile.push(st.paired ? '<span class="up">✓ Telegram linked</span>'
         : '<span class="warn">Telegram not linked yet</span> – open <a href="' + this.BOT + '" target="_blank" rel="noopener">@oryol_alarm_dz_bot</a> and send /start');
@@ -15484,7 +15513,7 @@ const SCR = {
     el.innerHTML = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
       '<h2 style="margin:0;flex:1">Alerts on Telegram</h2><button id="scSync">Send plans now</button></div>' +
       '<div style="font-size:13px;margin-top:8px;line-height:1.7">' + teile.join(' · ') + '</div>' +
-      '<div class="mut" style="font-size:12.5px;margin-top:4px">Golden zone 0.618–0.66 on 1H, 4H and 1D · plan window opens (8:00 on the start day) · plan entry reached.</div>';
+      '<div class="mut" style="font-size:12.5px;margin-top:4px">Checked every minute · golden zone 0.618–0.66 on 1H, 4H and 1D · plan window opens (8:00 on the start day) · plan entry reached.</div>';
     const b = $('#scSync');
     if(b) b.addEventListener('click', async () => {
       b.disabled = true;
@@ -15523,6 +15552,60 @@ const SCR = {
       ? rows.length + ' active leg' + (rows.length > 1 ? 's' : '') + ' · sorted by distance to the zone · the server refreshes every pair about once an hour'
       : (st.coins && st.coins.length ? 'No active leg of 3 ATR or more right now.' : 'The alert server is still collecting its first candles.');
     mobilLabels('#scGz');
+  },
+
+  /* ---------- Ranges and divergences (computed by the alert server) ---------- */
+  zeit(t){
+    if(!t) return '–';
+    return new Date(t).toLocaleString('en-GB', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+  },
+  renderRg(){
+    const body = $('#scRg tbody'), note = $('#scRgNote');
+    if(!body) return;
+    const st = this.status;
+    if(!st){ body.innerHTML = ''; note.textContent = this.statusErr || 'Loading ranges from the alert server…'; return; }
+    const rg = st.ranges || {};
+    const rows = Object.keys(rg).filter(c => rg[c]).map(coin => {
+      const r = rg[coin], px = +this.mids[coin] || null, w = r.high - r.low;
+      const pos = px ? (px - r.low) / w * 100 : r.pos;
+      const kaputt = /^broken/.test(r.status);
+      let dev = '–';
+      if(kaputt) dev = '<span class="mut">–</span>';
+      else if(r.devNow) dev = '<b class="warn">Deviation ' + r.devNow.dir + ' in progress</b> · ' + this.px(r.devNow.ext) + ' (' + r.devNow.pct.toFixed(0) + ' % of range)';
+      else if(r.dev) dev = 'Last deviation ' + r.dev.dir + ' ' + this.zeit(r.dev.t) + ' (' + this.px(r.dev.ext) + '), back inside';
+      else dev = '<span class="mut">No deviation yet</span>';
+      const stat = kaputt ? '<span class="' + (/up/.test(r.status) ? 'up' : 'down') + '">Broken ' + (/up/.test(r.status) ? 'up' : 'down') + '</span> <span class="mut">' + this.zeit(r.brokenT) + '</span>'
+        : '<span class="up">Confirmed</span> <span class="mut">since ' + this.zeit(r.startT) + '</span>';
+      const bar = Math.max(0, Math.min(100, pos));
+      return {rank: kaputt ? 1e9 : -Math.abs(pos - 50), html: '<tr><td><b>' + esc(coin) + '</b></td>' +
+        '<td class="mono">' + this.px(r.low) + ' – ' + this.px(r.high) + '</td><td class="mono">' + this.px(r.eq) + '</td>' +
+        '<td><span style="display:inline-flex;align-items:center;gap:8px"><span style="display:inline-block;width:70px;height:6px;border-radius:3px;background:var(--line);position:relative">' +
+        '<span style="position:absolute;top:-3px;left:calc(' + bar.toFixed(0) + '% - 3px);width:6px;height:12px;border-radius:2px;background:var(--acc)"></span></span>' +
+        '<span class="mono">' + pos.toFixed(0) + ' %</span></span></td>' +
+        '<td>' + dev + '</td><td>' + stat + '</td></tr>'};
+    }).sort((a, b) => a.rank - b.rank);
+    body.innerHTML = rows.map(r => r.html).join('');
+    note.textContent = rows.length ? rows.length + ' range' + (rows.length > 1 ? 's' : '') + ' · closest to an edge first · 0 % = range low, 100 % = range high'
+      : 'No confirmed 1H range among the top 20 right now.';
+    mobilLabels('#scRg');
+  },
+  renderDv(){
+    const body = $('#scDv tbody'), note = $('#scDvNote');
+    if(!body) return;
+    const st = this.status;
+    if(!st){ body.innerHTML = ''; note.textContent = this.statusErr || 'Loading divergences from the alert server…'; return; }
+    const rows = (st.divs || []).slice().sort((a, b) => (b.taps - a.taps) || (b.t - a.t)).map(d => {
+      const [coin, tf] = String(d.key).split('|'), bull = d.type === 'bull';
+      return '<tr><td><b>' + esc(coin) + '</b></td><td>' + esc(String(tf).toUpperCase()) + '</td>' +
+        '<td><span class="pill ' + (bull ? 'long' : 'short') + '">' + (bull ? 'Bullish' : 'Bearish') + '</span>' +
+        (d.weak ? ' <span class="mut">weak</span>' : '') + (d.obos ? ' <span class="warn">from ' + (bull ? 'OS' : 'OB') + '</span>' : '') + '</td>' +
+        '<td>' + (d.taps >= 3 ? '<b>3 taps</b>' : '2') + '</td><td class="mono">' + d.rsi[0] + ' → ' + d.rsi[1] + '</td>' +
+        '<td class="mono">' + this.px(d.pivot) + '</td><td>' + this.zeit(d.t) + '</td></tr>';
+    });
+    body.innerHTML = rows.join('');
+    note.textContent = rows.length ? rows.length + ' divergence' + (rows.length > 1 ? 's' : '') + ' still valid · 3 taps first, then the newest'
+      : 'No valid divergence right now.';
+    mobilLabels('#scDv');
   },
 
   /* ---------- Market phase (computed here) ---------- */
